@@ -54,6 +54,15 @@ This repository contains example models for the [anira](https://github.com/anira
     - ExecuTorch: the method `forward` with one input and one output; the dynamic axis reads as its upper bound, `[1, 1, 65536]`.
   - **Formats**: Each variant is exported to TorchScript (`.pt`), ONNX (`.onnx`), TFLite (`.tflite`), and ExecuTorch (`.pte`). The ONNX, TFLite and ExecuTorch files of two variants differ in the bytes of the weight alone. The build script asserts that the three variants of a format report identical tensors, then runs the saved TorchScript trace and every export with `N = 10`, `N = 64` and `N = 512`, on integer-valued and on fractional samples, and asserts `processed_data == w * data` with exact equality.
 
+- **`TinyImageNetwork`**: This folder contains an **image model**, designed for one-inference jobs whose tensors are a whole image (anira's Async contract): one image in, one smaller image out, so the output's destination has the model's output shape, not the input's. It is the smallest convolutional network with the shape of an image model: two convolutions without a bias, the first mixing the colour channels, the second halving the resolution. It includes:
+  - **`tiny_image_network`**:
+    - **Input**: `image`, float32 `[1, 3, 32, 32]` (`[batch, channel, height, width]`, the channels R, G, B).
+    - **Output**: `luma`, float32 `[1, 1, 16, 16]`, the average of each 2x2 block of `l = 0.25 * R + 0.5 * G + 0.25 * B`: `luma[0, 0, y, x] = 0.25 * (l(2y, 2x) + l(2y, 2x + 1) + l(2y + 1, 2x) + l(2y + 1, 2x + 1))`.
+    - **Layers**: `Conv2d(3, 1, kernel_size=1, bias=False)` with the weights `(0.25, 0.5, 0.25)`, then `Conv2d(1, 1, kernel_size=2, stride=2, bias=False)` with every weight `0.25`. Every axis is fixed.
+  - **Expectation**: Every weight is a power of two, so for 8-bit pixel values (0 to 255, as float32) every product and every sum is exact in float32, in whatever order a runtime computes them: the output equals the closed form above exactly.
+  - **Tensors**: ONNX input `image` `[1, 3, 32, 32]`, output `luma` `[1, 1, 16, 16]`; two `Conv` nodes with the initializers `luma.weight` and `downsample.weight`.
+  - **Formats**: ONNX (`.onnx`) alone, the runtime that binds a caller's memory in place on both sides on the CPU (anira's image job example). The build script runs the PyTorch module and the ONNX export on a gradient, a checkerboard and a random 8-bit image and asserts exact equality with the closed form.
+
 - **`RaveDjembe`**: A RAVE neural audio codec (v1 architecture, 44.1 kHz mono, trained on djembe) ported from its TorchScript streaming export to **ONNX Runtime, LiteRT/TFLite and ExecuTorch** with all streaming state passed as explicit input/output tensors, so stateless runtimes can run real-time block-by-block inference. Ships separate encoder / decoder / forward models per format, parity tests against golden reference vectors, and the full export pipeline. See [`third-party/ircam-acids/RAVE/RaveDjembe/README.md`](third-party/ircam-acids/RAVE/RaveDjembe/README.md).
 
 ## Regenerating the models
@@ -99,4 +108,12 @@ uv run python VariantGainNetwork/variant_gain_network.py
 ```
 
 This builds the three variants `half`, `double` and `invert`. The `.pte` export is skipped when `executorch` is not installed. The committed files were produced and verified with Python 3.12.13 on Linux x86_64, with the versions `uv.lock` pins: torch 2.14.1 (CPU build), onnx 1.23.2, onnxruntime 1.31.1, onnxscript 0.7.2, tensorflow 2.21.0 (its bundled TFLite converter and interpreter), executorch 1.5.1 and numpy 2.5.4, and each also runs exactly in the Python builds of the runtime versions anira pins (onnxruntime 1.26.0, the TFLite interpreter of tensorflow 2.17.0, torch 2.12.0, executorch 1.3.1).
+
+To (re)generate the `TinyImageNetwork` model:
+
+```bash
+uv run python TinyImageNetwork/tiny_image_network.py
+```
+
+The committed file was produced and verified with Python 3.12.13 on Linux x86_64, with the versions `uv.lock` pins: torch 2.14.1 (CPU build), onnx 1.23.2, onnxruntime 1.31.1 and numpy 2.5.4, and it also runs exactly in the Python build of the ONNX Runtime version anira pins (onnxruntime 1.26.0) and in anira's own ONNX Runtime 1.26.0 (its image job example checks every output value).
 
