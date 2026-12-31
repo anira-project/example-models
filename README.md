@@ -115,5 +115,5 @@ To (re)generate the `TinyImageNetwork` model:
 uv run python TinyImageNetwork/tiny_image_network.py
 ```
 
-The committed file was produced and verified with Python 3.12.13 on Linux x86_64, with the versions `uv.lock` pins: torch 2.14.1 (CPU build), onnx 1.23.2, onnxruntime 1.31.1 and numpy 2.5.4.
+The committed file was produced and verified with Python 3.12.13 on Linux x86_64, with the versions `uv.lock` pins: torch 2.14.1 (CPU build), onnx 1.23.2, onnxruntime 1.31.1 and numpy 2.5.4, and it also runs exactly in the Python build of the ONNX Runtime version anira pins (onnxruntime 1.26.0) and in anira's own ONNX Runtime 1.26.0 (its image job example checks every output value).
 
